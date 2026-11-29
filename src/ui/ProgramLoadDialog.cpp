@@ -2,6 +2,7 @@
 
 #include "InputFaultText.hpp"
 #include "application/HexParser.hpp"
+#include "application/ObjectProgramReader.hpp"
 #include "application/RawBinaryReader.hpp"
 
 #include <QButtonGroup>
@@ -13,41 +14,67 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QTextEdit>
+#include <QTimer>
 #include <QVBoxLayout>
+#include <utility>
+
+namespace {
+
+QString describeObjectError(const loader::LoadDiagnostic& error) {
+    return QString::fromStdString(error.position.file) +
+           QString(":%1:%2 — %3")
+               .arg(error.position.record)
+               .arg(error.position.column)
+               .arg(QString::fromStdString(error.message));
+}
+
+QString formatPc(std::uint32_t pc) {
+    return QString("%1").arg(pc, 6, 16, QLatin1Char('0')).toUpper();
+}
+
+} // namespace
 
 ProgramLoadDialog::ProgramLoadDialog(QWidget* parent) : QDialog(parent) {
     setWindowTitle("Carregar Programa");
     resize(500, 400);
 
     radioHex_ = new QRadioButton("Texto Hexadecimal", this);
-    radioBin_ = new QRadioButton("Arquivo Binario", this);
+    auto* radioBin = new QRadioButton("Arquivo Binario", this);
+    radioObject_ = new QRadioButton("Arquivo objeto relocável", this);
+    radioObject_->setObjectName("objectInput");
     radioHex_->setChecked(true);
 
     auto* typeGroup = new QButtonGroup(this);
     typeGroup->addButton(radioHex_);
-    typeGroup->addButton(radioBin_);
+    typeGroup->addButton(radioBin);
+    typeGroup->addButton(radioObject_);
 
     textHexInput_ = new QTextEdit(this);
-    lineBinPath_ = new QLineEdit(this);
-    lineBinPath_->setObjectName("binaryPath");
-    lineBinPath_->setEnabled(false);
+    lineFilePath_ = new QLineEdit(this);
+    lineFilePath_->setObjectName("programPath");
 
     btnBrowse_ = new QPushButton("Procurar...", this);
-    btnBrowse_->setEnabled(false);
 
-    auto* binLayout = new QHBoxLayout;
-    binLayout->addWidget(lineBinPath_);
-    binLayout->addWidget(btnBrowse_);
+    auto* fileLayout = new QHBoxLayout;
+    fileLayout->addWidget(lineFilePath_);
+    fileLayout->addWidget(btnBrowse_);
 
     lineLoadAddress_ = new QLineEdit("0", this);
     lineLoadAddress_->setObjectName("loadAddress");
     lineInitialPc_ = new QLineEdit("0", this);
     lineInitialPc_->setObjectName("initialPc");
+    labelObjectPc_ = new QLabel(this);
+    labelObjectPc_->setObjectName("objectInitialPc");
+    auto* pcLayout = new QHBoxLayout;
+    pcLayout->addWidget(lineInitialPc_);
+    pcLayout->addWidget(labelObjectPc_);
 
     labelError_ = new QLabel(this);
     labelError_->setStyleSheet("color: red; font-weight: bold;");
-    labelBinError_ = new QLabel(this);
-    labelBinError_->setStyleSheet("color: red;");
+    labelFileError_ = new QLabel(this);
+    labelFileError_->setStyleSheet("color: red;");
+    labelFileError_->setTextFormat(Qt::PlainText);
+    labelFileError_->setWordWrap(true);
     labelLoadError_ = new QLabel(this);
     labelPcError_ = new QLabel(this);
     labelLoadError_->setStyleSheet("color: red;");
@@ -65,49 +92,104 @@ ProgramLoadDialog::ProgramLoadDialog(QWidget* parent) : QDialog(parent) {
     mainLayout->addWidget(radioHex_);
     mainLayout->addWidget(textHexInput_);
     mainLayout->addWidget(labelError_);
-    mainLayout->addWidget(radioBin_);
-    mainLayout->addLayout(binLayout);
-    mainLayout->addWidget(labelBinError_);
+    mainLayout->addWidget(radioBin);
+    mainLayout->addWidget(radioObject_);
+    mainLayout->addLayout(fileLayout);
+    mainLayout->addWidget(labelFileError_);
 
     auto* formLayout = new QFormLayout;
     formLayout->addRow("Endereço de Carga (Hex):", lineLoadAddress_);
     formLayout->addRow(QString(), labelLoadError_);
-    formLayout->addRow("PC Inicial (Hex):", lineInitialPc_);
+    formLayout->addRow("PC Inicial (Hex):", pcLayout);
     formLayout->addRow(QString(), labelPcError_);
     mainLayout->addLayout(formLayout);
 
     mainLayout->addLayout(btnLayout);
 
-    connect(radioHex_, &QRadioButton::toggled, this, &ProgramLoadDialog::onInputTypeChanged);
+    connect(typeGroup, &QButtonGroup::buttonToggled, this, [this](QAbstractButton*, bool checked) {
+        if (checked) {
+            onInputTypeChanged();
+        }
+    });
     connect(btnBrowse_, &QPushButton::clicked, this, &ProgramLoadDialog::onBrowseClicked);
     connect(btnOk_, &QPushButton::clicked, this, &ProgramLoadDialog::onAcceptClicked);
     connect(btnCancel_, &QPushButton::clicked, this, &ProgramLoadDialog::reject);
+    auto* pcPreviewTimer = new QTimer(this);
+    pcPreviewTimer->setSingleShot(true);
+    pcPreviewTimer->setInterval(200);
+    connect(pcPreviewTimer, &QTimer::timeout, this, &ProgramLoadDialog::updateObjectPc);
+    const auto schedulePcPreview = [this, pcPreviewTimer] {
+        labelObjectPc_->clear();
+        if (radioObject_->isChecked()) {
+            labelFileError_->clear();
+            pcPreviewTimer->start();
+        }
+    };
+    connect(lineFilePath_, &QLineEdit::textChanged, this, schedulePcPreview);
+    connect(lineLoadAddress_, &QLineEdit::textChanged, this, [this, schedulePcPreview] {
+        if (radioObject_->isChecked()) {
+            labelLoadError_->clear();
+        }
+        schedulePcPreview();
+    });
+    onInputTypeChanged();
 }
 
 void ProgramLoadDialog::onInputTypeChanged() {
-    bool isHex = radioHex_->isChecked();
+    const bool isHex = radioHex_->isChecked();
+    const bool isObject = radioObject_->isChecked();
     textHexInput_->setEnabled(isHex);
-    lineBinPath_->setEnabled(!isHex);
+    lineFilePath_->setEnabled(!isHex);
     btnBrowse_->setEnabled(!isHex);
+    lineInitialPc_->setVisible(!isObject);
+    labelObjectPc_->setVisible(isObject);
+    labelFileError_->clear();
+    labelPcError_->clear();
+    updateObjectPc();
 }
 
 void ProgramLoadDialog::onBrowseClicked() {
-    QString path = QFileDialog::getOpenFileName(this, "Selecionar Arquivo Binario");
+    const QString path =
+        radioObject_->isChecked()
+            ? QFileDialog::getOpenFileName(this,
+                                           "Selecionar arquivo objeto",
+                                           {},
+                                           "Objeto SIC/XE (*.obj);;Todos os arquivos (*)")
+            : QFileDialog::getOpenFileName(this, "Selecionar Arquivo Binario");
     if (!path.isEmpty()) {
-        lineBinPath_->setText(path);
+        lineFilePath_->setText(path);
+    }
+}
+
+void ProgramLoadDialog::updateObjectPc() {
+    if (pending_ || !radioObject_->isChecked() || lineFilePath_->text().isEmpty()) {
+        return;
+    }
+    bool loadOk;
+    const auto address = lineLoadAddress_->text().toUInt(&loadOk, 16);
+    if (loadOk) {
+        const auto result =
+            ObjectProgramReader::read(lineFilePath_->text().toStdU16String(), address);
+        if (const auto* program = std::get_if<ProgramInput>(&result)) {
+            labelObjectPc_->setText(formatPc(program->initialPc));
+        } else {
+            labelObjectPc_->clear();
+        }
     }
 }
 
 void ProgramLoadDialog::onAcceptClicked() {
-    labelError_->clear();
-    labelBinError_->clear();
-    labelLoadError_->clear();
-    labelPcError_->clear();
     if (pending_)
         return;
-    bool loadOk, pcOk;
-    uint32_t loadAddress = lineLoadAddress_->text().toUInt(&loadOk, 16);
-    uint32_t initialPc = lineInitialPc_->text().toUInt(&pcOk, 16);
+    labelError_->clear();
+    labelFileError_->clear();
+    labelLoadError_->clear();
+    labelPcError_->clear();
+    bool loadOk;
+    bool pcOk = true;
+    const bool isObject = radioObject_->isChecked();
+    const auto loadAddress = lineLoadAddress_->text().toUInt(&loadOk, 16);
+    const auto initialPc = isObject ? 0U : lineInitialPc_->text().toUInt(&pcOk, 16);
 
     if (!loadOk || !pcOk) {
         if (!loadOk)
@@ -117,16 +199,35 @@ void ProgramLoadDialog::onAcceptClicked() {
         return;
     }
 
+    const auto path = lineFilePath_->text();
+    if (!radioHex_->isChecked() && path.isEmpty()) {
+        labelFileError_->setText(isObject ? "Selecione um arquivo objeto."
+                                          : "Selecione um arquivo binário.");
+        return;
+    }
+    if (isObject) {
+        labelObjectPc_->clear();
+        auto result = ObjectProgramReader::read(path.toStdU16String(), loadAddress);
+        if (const auto* error = std::get_if<loader::LoadDiagnostic>(&result)) {
+            labelFileError_->setText(describeObjectError(*error));
+            return;
+        }
+        if (const auto* fault = std::get_if<InputFault>(&result)) {
+            displayError(*fault);
+            return;
+        }
+        auto& program = std::get<ProgramInput>(result);
+        labelObjectPc_->setText(formatPc(program.initialPc));
+        submitProgram(std::move(program));
+        return;
+    }
+
     ProgramInputResult result;
     if (radioHex_->isChecked()) {
         result =
             HexParser::parse(textHexInput_->toPlainText().toStdString(), loadAddress, initialPc);
     } else {
-        if (lineBinPath_->text().isEmpty()) {
-            labelBinError_->setText("Selecione um arquivo binário.");
-            return;
-        }
-        result = RawBinaryReader::read(lineBinPath_->text().toStdString(), loadAddress, initialPc);
+        result = RawBinaryReader::read(path.toStdString(), loadAddress, initialPc);
     }
 
     if (auto* fault = std::get_if<InputFault>(&result)) {
@@ -134,10 +235,14 @@ void ProgramLoadDialog::onAcceptClicked() {
         return;
     }
 
+    submitProgram(std::get<ProgramInput>(std::move(result)));
+}
+
+void ProgramLoadDialog::submitProgram(ProgramInput program) {
     pending_ = true;
     btnOk_->setEnabled(false);
     btnCancel_->setEnabled(false);
-    emit programReady(std::get<ProgramInput>(result));
+    emit programReady(std::move(program));
 }
 
 void ProgramLoadDialog::reject() {
@@ -175,5 +280,5 @@ void ProgramLoadDialog::handleLoadResult(const LoadResult& result) {
 void ProgramLoadDialog::displayError(const InputFault& fault) {
     const bool fileError =
         fault.code == InputFaultCode::OpenFailed || fault.code == InputFaultCode::ReadFailed;
-    (fileError ? labelBinError_ : labelError_)->setText(inputFaultMessage(fault));
+    (fileError ? labelFileError_ : labelError_)->setText(inputFaultMessage(fault));
 }

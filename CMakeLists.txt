@@ -75,6 +75,8 @@ target_include_directories(SICXECore
 add_library(sicxe_input
     src/application/HexParser.cpp
     src/application/RawBinaryReader.cpp
+    src/application/ObjectProgramReader.cpp
+    src/application/ObjectProgramReader.hpp
 )
 target_include_directories(sicxe_input PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
@@ -189,6 +191,10 @@ add_library(sicxe_linker STATIC
 )
 target_include_directories(sicxe_linker PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
+add_library(sicxe_loader STATIC src/loader/RelocatingLoader.cpp src/loader/RelocatingLoader.hpp)
+target_link_libraries(sicxe_loader PUBLIC sicxe_linker)
+target_link_libraries(sicxe_input PUBLIC sicxe_loader)
+
 add_library(sicxe_linker_cli_io STATIC src/cli/LinkerCliIO.cpp src/cli/LinkerCliIO.hpp)
 target_include_directories(sicxe_linker_cli_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_executable(SICXEObjectAssembler src/cli/ObjectAssemblerMain.cpp)
@@ -290,6 +296,22 @@ if(BUILD_TESTING)
     set_target_properties(LinkerTests PROPERTIES AUTOMOC OFF AUTOUIC OFF)
     target_link_libraries(LinkerTests PRIVATE sicxe_linker GTest::gtest_main)
     gtest_discover_tests(LinkerTests NO_PRETTY_VALUES)
+
+    add_executable(LoaderTests tests/loader/RelocatingLoaderTest.cpp)
+    set_target_properties(LoaderTests PROPERTIES AUTOMOC OFF AUTOUIC OFF)
+    target_link_libraries(LoaderTests PRIVATE sicxe_loader GTest::gtest_main)
+    gtest_discover_tests(LoaderTests NO_PRETTY_VALUES)
+
+    add_executable(LoaderAcceptance tests/loader/LoaderAcceptance.cpp)
+    set_target_properties(LoaderAcceptance PROPERTIES AUTOMOC OFF AUTOUIC OFF)
+    target_link_libraries(LoaderAcceptance PRIVATE SICXECore sicxe_input)
+    add_test(NAME LoaderAcceptance COMMAND ${CMAKE_COMMAND}
+        -DASSEMBLER=$<TARGET_FILE:SICXEObjectAssembler>
+        -DLINKER=$<TARGET_FILE:SICXELinker>
+        -DCHECK_LOAD=$<TARGET_FILE:LoaderAcceptance>
+        -DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/tests/loader/fixtures
+        -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/loader-acceptance
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/loader/LoaderAcceptance.cmake)
 
     add_executable(LinkedImageAcceptance tests/linker/LinkedImageAcceptance.cpp)
     set_target_properties(LinkedImageAcceptance PROPERTIES AUTOMOC OFF AUTOUIC OFF)
