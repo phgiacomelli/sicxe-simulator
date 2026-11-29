@@ -5,7 +5,7 @@
 
 Simulador da arquitetura SIC/XE desenvolvido em C++20 para a disciplina de
 Programação de Sistemas. O projeto reúne uma máquina virtual com interface
-gráfica, um montador, um processador de macros e um ligador.
+gráfica, um montador, um processador de macros, um ligador e um carregador relocador.
 
 ## Etapas do projeto
 
@@ -62,6 +62,14 @@ carga. A saída absoluta verifica a faixa depois de aplicar a carga. Valores
 `WORD` usam aritmética de 24 bits. Os dois modos devolvem diagnósticos em caso
 de falha.
 
+### 5. Carregador
+
+O carregador lê um `.obj` combinado, preenche as reservas com zeros e aplica
+os ajustes de relocação no endereço de carga escolhido. O PC inicial é a soma
+da carga com o deslocamento de entrada do registro `E`. Quando `E` não informa
+deslocamento, o PC inicial é o próprio endereço de carga. A VM recebe os bytes
+prontos, o endereço de carga e o PC inicial pelo mesmo fluxo usado para `.bin`.
+
 ## Compilar e executar
 
 É necessário ter um compilador com suporte a C++20, CMake 3.21 ou superior
@@ -75,10 +83,11 @@ cmake --build build --parallel
 ./build/SICXESimulator
 ```
 
-Na interface, use **Carregar Programa** para abrir um binário ou inserir
-bytes em hexadecimal. Informe o endereço de carga e o PC inicial, também
-em hexadecimal. Use **Executar Passo** para avançar uma instrução ou
-**Executar** para execução contínua. **Pausar** interrompe a execução e
+Na interface, use **Carregar Programa** para abrir um binário, inserir bytes
+em hexadecimal ou abrir um objeto combinado. Para binário ou texto hexadecimal,
+informe o endereço de carga e o PC inicial em hexadecimal. Use **Executar Passo**
+para avançar uma instrução ou **Executar** para execução contínua.
+**Pausar** interrompe a execução e
 permite carregar outro programa ou reiniciar a máquina.
 
 A VM não possui instrução `HALT` nem para automaticamente ao chegar ao fim
@@ -167,8 +176,9 @@ inicial. Para testar o exemplo na VM, informe `100` em ambos os campos
 hexadecimais. Após cinco passos, `A` e a palavra no endereço `113` contêm
 `00000E` em hexadecimal, ou 14 em decimal. O programa chega ao laço final.
 
-`--relocatable` grava um `.obj` combinado para ligação posterior. Os comandos
-abaixo produzem os mesmos bytes e PC inicial da ligação direta do exemplo.
+`--relocatable` grava um `.obj` combinado que pode ser carregado diretamente
+na interface ou convertido em `.bin`. Os comandos abaixo produzem os mesmos
+bytes e PC inicial da ligação direta do exemplo.
 
 ```bash
 ./build/SICXELinker --relocatable build/main.obj build/twice.obj -o build/linked.obj
@@ -180,6 +190,25 @@ conforme o modo. As duas ferramentas aceitam `--output` e `--help` (`-h`).
 Retornam `0` em caso de sucesso ou ajuda, `1` em caso de falha de processamento
 ou de arquivo e `2` para argumentos inválidos. Escolha destinos novos em
 diretórios existentes que permitam criar hard links.
+
+## Carregar um objeto relocável
+
+Monte e ligue os módulos abaixo para gerar um objeto com a entrada deslocada
+em um byte em relação ao endereço de carga.
+
+```bash
+./build/SICXEObjectAssembler tests/loader/fixtures/main.asm -o build/loader-main.obj
+./build/SICXEObjectAssembler tests/loader/fixtures/twice.asm -o build/loader-twice.obj
+./build/SICXELinker --relocatable build/loader-main.obj build/loader-twice.obj -o build/loader-demo.obj
+```
+
+Em **Carregar Programa**, selecione **Arquivo objeto relocável** e abra
+`build/loader-demo.obj`. Informe a carga em hexadecimal. Com carga `100`,
+o diálogo calcula o PC inicial `000101`. Após cinco passos de execução,
+`A` e a palavra no endereço `10E` contêm `00000E` em hexadecimal (14 em decimal).
+Com carga `A00`, o PC inicial é `000A01` e o resultado fica no endereço `A0E`.
+Se o arquivo ainda tiver referências externas, passe os módulos pelo ligador
+antes de carregar.
 
 ## Testes
 
@@ -205,6 +234,13 @@ O filtro abaixo seleciona esses casos.
 
 ```bash
 ctest --test-dir build -R 'ObjectRecordsTest|MalformedObjectTest|LinkPass(One|Two)Test|LinkerTest|ObjectPassOneTest|ObjectAssembler|LinkerCli' --output-on-failure
+```
+
+Os testes do carregador verificam os diagnósticos e comparam a carga absoluta
+com a carga relocável em dois endereços, incluindo o resultado da execução na VM.
+
+```bash
+ctest --test-dir build -R 'Loader|InterfaceTests' --output-on-failure
 ```
 
 ## Contribuir
