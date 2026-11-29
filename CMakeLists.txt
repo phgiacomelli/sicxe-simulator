@@ -297,6 +297,22 @@ if(BUILD_TESTING)
     target_link_libraries(LinkerTests PRIVATE sicxe_linker GTest::gtest_main)
     gtest_discover_tests(LinkerTests NO_PRETTY_VALUES)
 
+    add_executable(LoaderTests tests/loader/RelocatingLoaderTest.cpp)
+    set_target_properties(LoaderTests PROPERTIES AUTOMOC OFF AUTOUIC OFF)
+    target_link_libraries(LoaderTests PRIVATE sicxe_loader GTest::gtest_main)
+    gtest_discover_tests(LoaderTests NO_PRETTY_VALUES)
+
+    add_executable(LoaderAcceptance tests/loader/LoaderAcceptance.cpp)
+    set_target_properties(LoaderAcceptance PROPERTIES AUTOMOC OFF AUTOUIC OFF)
+    target_link_libraries(LoaderAcceptance PRIVATE SICXECore sicxe_input)
+    add_test(NAME LoaderAcceptance COMMAND ${CMAKE_COMMAND}
+        -DASSEMBLER=$<TARGET_FILE:SICXEObjectAssembler>
+        -DLINKER=$<TARGET_FILE:SICXELinker>
+        -DCHECK_LOAD=$<TARGET_FILE:LoaderAcceptance>
+        -DFIXTURES=${CMAKE_CURRENT_SOURCE_DIR}/tests/loader/fixtures
+        -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/loader-acceptance
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/loader/LoaderAcceptance.cmake)
+
     add_executable(LinkedImageAcceptance tests/linker/LinkedImageAcceptance.cpp)
     set_target_properties(LinkedImageAcceptance PROPERTIES AUTOMOC OFF AUTOUIC OFF)
     target_link_libraries(LinkedImageAcceptance PRIVATE SICXECore sicxe_input)

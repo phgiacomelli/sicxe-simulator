@@ -72,7 +72,7 @@ private slots:
         }
         QVERIFY(binary);
         binary->click();
-        auto* path = dialog.findChild<QLineEdit*>("binaryPath");
+        auto* path = dialog.findChild<QLineEdit*>("programPath");
         QVERIFY(path);
         path->setText(file.fileName());
         dialog.findChild<QLineEdit*>("loadAddress")->setText("10");
@@ -86,6 +86,81 @@ private slots:
         QCOMPARE(submitted->loadAddress, 0x10U);
         QCOMPARE(submitted->initialPc, 0x10U);
         QCOMPARE(dialog.result(), 0);
+    }
+
+    void objectFileDerivesEntryAndInvalidReloadPreservesTheMachine() {
+        QTemporaryFile valid;
+        QVERIFY(valid.open());
+        const QByteArray object = "HMAIN  000000000005\nT0000010401100005\nM00000205\nE000001\n";
+        QCOMPARE(valid.write(object), object.size());
+        valid.close();
+
+        QTemporaryFile invalid;
+        QVERIFY(invalid.open());
+        const QByteArray badObject = "HMAIN  000000000005\nT0000010401100005\nE000005\n";
+        QCOMPARE(invalid.write(badObject), badObject.size());
+        invalid.close();
+
+        MainWindow window;
+        window.show();
+        auto* execution = window.findChild<ExecutionPanel*>();
+        auto* registers = window.findChild<RegisterPanel*>();
+        QVERIFY(execution && registers);
+        QPushButton *open = nullptr, *step = nullptr;
+        for (auto* button : execution->findChildren<QPushButton*>()) {
+            if (button->text() == "Carregar Programa")
+                open = button;
+            if (button->text() == "Executar Passo")
+                step = button;
+        }
+        QVERIFY(open && step);
+        auto clickConfirm = [](ProgramLoadDialog* dialog) {
+            for (auto* button : dialog->findChildren<QPushButton*>()) {
+                if (button->text() == "Carregar")
+                    QTest::mouseClick(button, Qt::LeftButton);
+            }
+        };
+
+        QTest::mouseClick(open, Qt::LeftButton);
+        auto* dialog = window.findChild<ProgramLoadDialog*>();
+        QVERIFY(dialog);
+        auto* mode = dialog->findChild<QRadioButton*>("objectInput");
+        QVERIFY(mode);
+        mode->click();
+        auto* path = dialog->findChild<QLineEdit*>("programPath");
+        auto* address = dialog->findChild<QLineEdit*>("loadAddress");
+        auto* manualPc = dialog->findChild<QLineEdit*>("initialPc");
+        auto* previewPc = dialog->findChild<QLabel*>("objectInitialPc");
+        QVERIFY(path && address && manualPc && previewPc);
+        QVERIFY(!manualPc->isVisible());
+        QVERIFY(previewPc->isVisible());
+        manualPc->setText("invalid");
+        path->setText(valid.fileName());
+        address->setText("100");
+        QTRY_COMPARE_WITH_TIMEOUT(previewPc->text(), QString("000101"), 1000);
+        clickConfirm(dialog);
+        QTRY_VERIFY(!window.findChild<ProgramLoadDialog*>());
+        QTRY_VERIFY(step->isEnabled());
+        QTest::mouseClick(step, Qt::LeftButton);
+        auto* a = registers->findChildren<QLineEdit*>()[0];
+        QTRY_COMPARE(a->text(), QString("000105"));
+
+        QTest::mouseClick(open, Qt::LeftButton);
+        auto* reload = window.findChild<ProgramLoadDialog*>();
+        QVERIFY(reload);
+        reload->findChild<QRadioButton*>("objectInput")->click();
+        reload->findChild<QLineEdit*>("programPath")->setText(invalid.fileName());
+        QSignalSpy ready(reload, &ProgramLoadDialog::programReady);
+        clickConfirm(reload);
+        QCOMPARE(ready.count(), 0);
+        QVERIFY(reload->isVisible());
+        bool diagnosticVisible = false;
+        for (const auto* label : reload->findChildren<QLabel*>()) {
+            diagnosticVisible |=
+                label->text().contains(":3:2") && label->text().contains("Entrada fora da secao");
+        }
+        QVERIFY(diagnosticVisible);
+        QCOMPARE(a->text(), QString("000105"));
     }
 
     void currentInstructionShowsDecodedOpcodeAndBytes() {
