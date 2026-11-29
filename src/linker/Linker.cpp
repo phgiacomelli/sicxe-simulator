@@ -5,40 +5,10 @@
 #include "ObjectRecords.hpp"
 #include "RelocationField.hpp"
 
-#include <optional>
 #include <utility>
 
 namespace linker {
 namespace {
-
-// Compare against the permitted delta before multiplying, including when the
-// load term brings a negative or oversized pre-load value back into range.
-std::optional<std::uint32_t> loadedAddress(const LinkModificationResidual& field,
-                                           std::uint32_t load) {
-    const auto maxAddress = relocationMask(RelocationWidth::Address);
-    const auto before = field.valueBeforeLoad;
-    const auto coefficient = field.loadAddressCoefficient;
-    const auto base = static_cast<std::uint64_t>(before);
-    auto value = base;
-    if (load != 0 && coefficient < 0) {
-        const auto magnitude = 0U - static_cast<std::uint64_t>(coefficient);
-        if (before < 0 || magnitude > base / load) {
-            return std::nullopt;
-        }
-        value -= magnitude * load;
-    } else if (load != 0 && coefficient > 0) {
-        const auto magnitude = static_cast<std::uint64_t>(coefficient);
-        // Unsigned subtraction also represents the distance from a negative base.
-        if (before > maxAddress || magnitude > (maxAddress - base) / load) {
-            return std::nullopt;
-        }
-        value += magnitude * load;
-    }
-    if (value > maxAddress) {
-        return std::nullopt;
-    }
-    return static_cast<std::uint32_t>(value);
-}
 
 ObjectFailure outOfRange(const ObjectPosition& position, const char* message) {
     return {{{ObjectDiagnosticCode::ValueOutOfRange, position, message}}};
@@ -56,7 +26,7 @@ LinkResult makeRelocatable(const LinkPassTwoIntermediate& intermediate,
 
     for (const auto& field : intermediate.residuals) {
         if (field.halfBytes == static_cast<std::uint8_t>(RelocationWidth::Address) &&
-            !loadedAddress(field, 0)) {
+            !relocateAddress(field.valueBeforeLoad, field.loadAddressCoefficient, 0)) {
             return outOfRange(field.position,
                               "Valor de formato 4 antes da carga nao cabe no objeto relocavel.");
         }
@@ -124,17 +94,15 @@ LinkResult link(std::span<const ObjectModule> modules, LinkMode mode) {
         const auto width = static_cast<RelocationWidth>(field.halfBytes);
         std::uint32_t value;
         if (width == RelocationWidth::Address) {
-            const auto address = loadedAddress(field, absolute->loadAddress);
+            const auto address = relocateAddress(
+                field.valueBeforeLoad, field.loadAddressCoefficient, absolute->loadAddress);
             if (!address) {
                 return outOfRange(field.position, "Endereco de formato 4 fora dos 20 bits.");
             }
             value = *address;
         } else {
-            // Unsigned arithmetic preserves the low 24 bits even for negative terms.
-            const auto sum =
-                static_cast<std::uint64_t>(field.valueBeforeLoad) +
-                static_cast<std::uint64_t>(field.loadAddressCoefficient) * absolute->loadAddress;
-            value = static_cast<std::uint32_t>(sum & relocationMask(width));
+            value = relocateWord(
+                field.valueBeforeLoad, field.loadAddressCoefficient, absolute->loadAddress);
         }
         writeRelocationField(
             std::span<std::uint8_t, 3>{output.bytes.data() + field.offset, 3}, width, value);

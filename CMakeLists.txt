@@ -75,6 +75,8 @@ target_include_directories(SICXECore
 add_library(sicxe_input
     src/application/HexParser.cpp
     src/application/RawBinaryReader.cpp
+    src/application/ObjectProgramReader.cpp
+    src/application/ObjectProgramReader.hpp
 )
 target_include_directories(sicxe_input PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
@@ -188,6 +190,10 @@ add_library(sicxe_linker STATIC
     src/linker/RelocationField.hpp
 )
 target_include_directories(sicxe_linker PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+add_library(sicxe_loader STATIC src/loader/RelocatingLoader.cpp src/loader/RelocatingLoader.hpp)
+target_link_libraries(sicxe_loader PUBLIC sicxe_linker)
+target_link_libraries(sicxe_input PUBLIC sicxe_loader)
 
 add_library(sicxe_linker_cli_io STATIC src/cli/LinkerCliIO.cpp src/cli/LinkerCliIO.hpp)
 target_include_directories(sicxe_linker_cli_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)

@@ -26,16 +26,18 @@ private slots:
     void onInputTypeChanged();
     void onBrowseClicked();
     void onAcceptClicked();
+    void updateObjectPc();
 
 private:
     QRadioButton* radioHex_;
-    QRadioButton* radioBin_;
+    QRadioButton* radioObject_;
     QTextEdit* textHexInput_;
-    QLineEdit* lineBinPath_;
+    QLineEdit* lineFilePath_;
     QLineEdit* lineLoadAddress_;
     QLineEdit* lineInitialPc_;
+    QLabel* labelObjectPc_;
     QLabel* labelError_;
-    QLabel* labelBinError_;
+    QLabel* labelFileError_;
     QLabel* labelLoadError_;
     QLabel* labelPcError_;
     QPushButton* btnBrowse_;
@@ -44,4 +46,5 @@ private:
     bool pending_ = false;
 
     void displayError(const InputFault& fault);
+    void submitProgram(ProgramInput program);
 };
