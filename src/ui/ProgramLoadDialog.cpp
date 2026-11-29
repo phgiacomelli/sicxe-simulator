@@ -121,11 +121,17 @@ ProgramLoadDialog::ProgramLoadDialog(QWidget* parent) : QDialog(parent) {
     const auto schedulePcPreview = [this, pcPreviewTimer] {
         labelObjectPc_->clear();
         if (radioObject_->isChecked()) {
+            labelFileError_->clear();
             pcPreviewTimer->start();
         }
     };
     connect(lineFilePath_, &QLineEdit::textChanged, this, schedulePcPreview);
-    connect(lineLoadAddress_, &QLineEdit::textChanged, this, schedulePcPreview);
+    connect(lineLoadAddress_, &QLineEdit::textChanged, this, [this, schedulePcPreview] {
+        if (radioObject_->isChecked()) {
+            labelLoadError_->clear();
+        }
+        schedulePcPreview();
+    });
     onInputTypeChanged();
 }
 

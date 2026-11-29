@@ -154,12 +154,22 @@ private slots:
         clickConfirm(reload);
         QCOMPARE(ready.count(), 0);
         QVERIFY(reload->isVisible());
-        bool diagnosticVisible = false;
+        const QLabel* diagnostic = nullptr;
         for (const auto* label : reload->findChildren<QLabel*>()) {
-            diagnosticVisible |=
-                label->text().contains(":3:2") && label->text().contains("Entrada fora da secao");
+            if (label->text().contains(":3:2") && label->text().contains("Entrada fora da secao")) {
+                diagnostic = label;
+                break;
+            }
         }
-        QVERIFY(diagnosticVisible);
+        QVERIFY(diagnostic);
+        QCOMPARE(a->text(), QString("000105"));
+
+        reload->findChild<QLineEdit*>("programPath")->setText(valid.fileName());
+        auto* reloadPc = reload->findChild<QLabel*>("objectInitialPc");
+        QVERIFY(reloadPc);
+        QTRY_COMPARE_WITH_TIMEOUT(reloadPc->text(), QString("000001"), 1000);
+        QVERIFY(diagnostic->text().isEmpty());
+        QCOMPARE(ready.count(), 0);
         QCOMPARE(a->text(), QString("000105"));
     }
 
