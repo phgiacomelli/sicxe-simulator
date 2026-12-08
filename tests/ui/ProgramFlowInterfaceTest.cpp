@@ -1,4 +1,5 @@
 #include "ui/ExecutionPanel.hpp"
+#include "ui/FlowInspection.hpp"
 #include "ui/MainWindow.hpp"
 #include "ui/MemoryPanel.hpp"
 #include "ui/RegisterPanel.hpp"
@@ -174,6 +175,25 @@ private slots:
             stepPreparation(next, *steps, step);
         QVERIFY(!address->isEnabled());
         QVERIFY(flow->findChild<QLabel*>("flowPlacement")->text().contains("PC 000109"));
+    }
+
+    void explainsTheWrapOfA24BitRelocation() {
+        flow::Session session({{"word.asm",
+                                "MAIN    START 0\n"
+                                "ENTRY   J ENTRY\n"
+                                "DATA    WORD ENTRY-1\n"
+                                "        END ENTRY\n",
+                                {}}},
+                              flow::Mode::Relocatable);
+        while (session.completed() < session.steps().size()) {
+            QVERIFY(session.advance(1));
+        }
+        FlowInspection inspection;
+        inspection.display(&session, session.steps().size() - 1);
+        auto* views = inspection.findChild<QComboBox*>("flowInspectionView");
+        views->setCurrentText("Ajustes da carga");
+        const auto* detail = inspection.findChild<QPlainTextEdit*>("flowDetailAfter");
+        QVERIFY(detail->toPlainText().contains("(FFFFFF + (1 × 000001)) mod 2²⁴ = 000000"));
     }
 };
 

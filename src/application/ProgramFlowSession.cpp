@@ -8,31 +8,47 @@
 namespace flow {
 namespace {
 
+linker::ObjectPosition
+originalPosition(const Segment& segment, std::size_t expandedLine, std::size_t expandedColumn) {
+    const auto& origins = segment.expansion->origins;
+    if (expandedLine == 0 || expandedLine > origins.size())
+        return {segment.source.name, expandedLine, expandedColumn};
+
+    const auto& origin = origins[expandedLine - 1];
+    if (origin.calls.empty())
+        return {segment.source.name, origin.source.line, expandedColumn};
+
+    const auto& invocation = origin.calls.front().invocation;
+    return {segment.source.name, invocation.line, invocation.column};
+}
+
 Diagnostic atExpandedLine(const Segment& segment,
                           assembler::SourcePosition position,
                           const std::string& message) {
-    const auto& origins = segment.expansion->origins;
-    if (position.line > 0 && position.line <= origins.size()) {
-        const auto& origin = origins[position.line - 1];
-        const auto source = origin.calls.empty() ? origin.source : origin.calls.front().invocation;
-        return {{segment.source.name, source.line, source.column},
-                message + " (linha expandida " + std::to_string(position.line) + ", coluna " +
-                    std::to_string(position.column) + ")"};
-    }
-    return {{segment.source.name, position.line, position.column}, message};
+    auto original = originalPosition(segment, position.line, position.column);
+    if (original.record == position.line && original.column == position.column)
+        return {std::move(original), message};
+
+    return {std::move(original),
+            message + " (linha expandida " + std::to_string(position.line) + ", coluna " +
+                std::to_string(position.column) + ")"};
 }
 
-void identifySource(linker::ObjectModule& module, const std::string& name) {
-    module.header.position.file = name;
-    module.entry.position.file = name;
-    const auto identify = [&name](auto& records) {
-        for (auto& record : records)
-            record.position.file = name;
+void mapModulePositions(linker::ObjectModule& module, const Segment& segment) {
+    const auto map = [&segment](auto& record) {
+        auto& position = record.position;
+        position = originalPosition(segment, position.record, position.column);
     };
-    identify(module.definitions);
-    identify(module.references);
-    identify(module.text);
-    identify(module.modifications);
+    const auto mapRecords = [&map](auto& records) {
+        for (auto& record : records)
+            map(record);
+    };
+    map(module.header);
+    map(module.entry);
+    mapRecords(module.definitions);
+    mapRecords(module.references);
+    mapRecords(module.text);
+    mapRecords(module.modifications);
 }
 
 } // namespace
@@ -119,7 +135,7 @@ bool Session::prepareSegment(const Step& step) {
         return false;
     }
     auto& module = std::get<linker::ObjectModule>(assembled);
-    identifySource(module, segment.source.name);
+    mapModulePositions(module, segment);
     auto rendered = linker::renderObject(module);
     if (const auto* fail = std::get_if<linker::ObjectFailure>(&rendered))
         return reject(fail->diagnostics);

@@ -682,12 +682,16 @@ void FlowInspection::loadOutput(int view) {
         },
         [&changes, address = image.loadAddress](int row) {
             const auto& change = changes[row];
+            auto expression = QString("%1 + (%2 × %3)")
+                                  .arg(hex(change.before))
+                                  .arg(change.coefficient)
+                                  .arg(hex(address));
+            if (change.halfBytes == 6)
+                expression = "(" + expression + ") mod 2²⁴";
             return Comparison{"Antes de aplicar a carga",
                               bytes(change.beforeBytes),
                               "Depois de aplicar a carga",
-                              QString("%1\n%2 + (%3 × %4) = %5")
-                                  .arg(bytes(change.afterBytes), hex(change.before))
-                                  .arg(change.coefficient)
-                                  .arg(hex(address), hex(change.after))};
+                              QString("%1\n%2 = %3")
+                                  .arg(bytes(change.afterBytes), expression, hex(change.after))};
         });
 }

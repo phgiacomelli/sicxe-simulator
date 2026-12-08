@@ -200,4 +200,26 @@ TEST(ProgramFlowSessionTest, KeepsCompletedStepsAfterSourceAndLinkingFailures) {
     EXPECT_EQ(unresolved.completed(), 4U);
 }
 
+TEST(ProgramFlowSessionTest, LocatesLinkErrorsInTheOriginalSourceAfterExpansion) {
+    flow::Session session({{"macro.asm",
+                            "        MCDEFN\n"
+                            "MARK    CALLER V\n"
+                            "MARK    +JSUB V\n"
+                            "        MCEND\n"
+                            "MAIN    START 0\n"
+                            "        EXTREF TWICE\n"
+                            "ENTRY   CALLER TWICE\n"
+                            "        +JSUB TWICE\n"
+                            "        END ENTRY\n",
+                            {}}},
+                          flow::Mode::Relocatable);
+    advanceTo(session, 4);
+    EXPECT_FALSE(session.advance());
+    ASSERT_TRUE(session.failure());
+    const auto& diagnostics = session.failure()->diagnostics;
+    ASSERT_EQ(diagnostics.size(), 2U);
+    EXPECT_EQ(diagnostics[0].position, (linker::ObjectPosition{"macro.asm", 7, 9}));
+    EXPECT_EQ(diagnostics[1].position, (linker::ObjectPosition{"macro.asm", 8, 15}));
+}
+
 } // namespace
