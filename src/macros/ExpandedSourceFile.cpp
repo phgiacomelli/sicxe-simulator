@@ -1,5 +1,6 @@
 #include "ExpandedSourceFile.hpp"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <fstream>
@@ -70,23 +71,33 @@ ExpandedSourceResult publishExpandedSource(std::string_view text,
     const auto workingDirectory = fs::current_path(error);
     if (error)
         return failure("MASMAPRG.ASM", "Diretorio de trabalho indisponivel", error);
-    const auto destination = workingDirectory / "MASMAPRG.ASM";
+    return publishExpandedSourceTo(text, workingDirectory, std::array{source, binary, listing});
+}
+
+ExpandedSourceResult publishExpandedSourceTo(std::string_view text,
+                                             const fs::path& directory,
+                                             std::span<const fs::path> protectedPaths) {
+    std::error_code error;
+    const auto parent = fs::canonical(directory, error);
+    if (error)
+        return failure(directory, "Diretorio de destino indisponivel", error);
+    const auto destination = parent / "MASMAPRG.ASM";
     const auto status = fs::symlink_status(destination, error);
     if (error && error != std::errc::no_such_file_or_directory)
         return failure(destination, "Nao foi possivel consultar a fonte expandida", error);
     if (!error && status.type() != fs::file_type::not_found && !fs::is_regular_file(status))
         return failure(destination,
                        "MASMAPRG.ASM existente precisa ser arquivo regular, sem symlink");
-    for (const auto* path : {&source, &binary, &listing})
-        if (auto diagnostic = protect(destination, *path))
+    for (const auto& path : protectedPaths)
+        if (auto diagnostic = protect(destination, path))
             return *diagnostic;
 
     StagingDirectory staging;
     static std::atomic<unsigned int> sequence{};
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     for (int attempt = 0; attempt < 100 && staging.path.empty(); ++attempt) {
-        const auto candidate = workingDirectory / (".sicxe-macro-source-" + std::to_string(stamp) +
-                                                   "-" + std::to_string(sequence++));
+        const auto candidate = parent / (".sicxe-macro-source-" + std::to_string(stamp) + "-" +
+                                         std::to_string(sequence++));
         error.clear();
         if (fs::create_directory(candidate, error))
             staging.path = candidate;

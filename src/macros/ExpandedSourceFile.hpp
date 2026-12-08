@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -21,5 +22,9 @@ ExpandedSourceResult publishExpandedSource(std::string_view text,
                                            const std::filesystem::path& source,
                                            const std::filesystem::path& binary,
                                            const std::filesystem::path& listing);
+
+ExpandedSourceResult publishExpandedSourceTo(std::string_view text,
+                                             const std::filesystem::path& directory,
+                                             std::span<const std::filesystem::path> protectedPaths);
 
 } // namespace macro

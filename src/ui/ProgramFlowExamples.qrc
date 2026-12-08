@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/program-flow">
+        <file alias="main.asm">../../examples/program-flow/main.asm</file>
+        <file alias="twice.asm">../../examples/program-flow/twice.asm</file>
+    </qresource>
+</RCC>

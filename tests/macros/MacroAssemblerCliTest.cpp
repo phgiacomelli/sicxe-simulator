@@ -1,6 +1,7 @@
 #include "macros/MacroAssemblerCli.hpp"
 
 #include "MacroAssemblerTestSupport.hpp"
+#include "macros/ExpandedSourceFile.hpp"
 
 #include <array>
 #include <gtest/gtest.h>
@@ -11,6 +12,26 @@ namespace macro {
 namespace {
 namespace fs = std::filesystem;
 using MacroAssemblerCliTest = test::MacroAssemblerFiles;
+
+TEST_F(MacroAssemblerCliTest, ExplicitExpansionDirectoriesKeepSegmentsSeparateAndProtectInputs) {
+    fs::create_directory("segmento-1");
+    fs::create_directory("segmento-2");
+    const auto original = fs::path{"segmento-1"} / "MASMAPRG.ASM";
+    write(original, "fonte original");
+    const std::array protectedPaths{original};
+    auto blocked = publishExpandedSourceTo("expandido 1", "segmento-1", protectedPaths);
+    EXPECT_TRUE(std::holds_alternative<ExpandedSourceError>(blocked));
+    EXPECT_EQ(read(original), "fonte original");
+
+    auto second = publishExpandedSourceTo("expandido 2", "segmento-2", protectedPaths);
+    ASSERT_TRUE(std::holds_alternative<fs::path>(second));
+    EXPECT_EQ(read("segmento-2/MASMAPRG.ASM"), "expandido 2");
+    auto replaced = publishExpandedSourceTo("novo texto", "segmento-2", protectedPaths);
+    ASSERT_TRUE(std::holds_alternative<fs::path>(replaced));
+    EXPECT_EQ(read("segmento-2/MASMAPRG.ASM"), "novo texto");
+    EXPECT_FALSE(fs::exists("MASMAPRG.ASM"));
+    expectNoStagingFiles();
+}
 
 TEST_F(MacroAssemblerCliTest, HelpExplainsTheFixedSourceAndReplacementPolicy) {
     const std::array<std::string_view, 1> arguments{"--help"};

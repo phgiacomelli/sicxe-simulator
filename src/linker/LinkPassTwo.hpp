@@ -2,6 +2,7 @@
 
 #include "LinkPassOne.hpp"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -47,11 +48,30 @@ struct LinkPassTwoResult {
     }
 };
 
+struct LinkFieldTerm {
+    std::string symbol;
+    std::uint32_t globalOffset;
+    ModificationSign sign;
+};
+
+struct LinkFieldChange {
+    std::size_t moduleIndex;
+    std::uint32_t sectionOffset;
+    std::uint32_t programOffset;
+    std::uint8_t halfBytes;
+    std::array<std::uint8_t, 3> beforeBytes;
+    std::array<std::uint8_t, 3> afterBytes;
+    std::int64_t valueBeforeLoad;
+    std::int64_t loadAddressCoefficient;
+    std::vector<LinkFieldTerm> terms;
+};
+
 class LinkPassTwo {
 public:
     // Use the same unmodified modules, in order, and the corresponding first-pass result.
     static LinkPassTwoResult run(std::span<const ObjectModule> modules,
-                                 const LinkPassOneResult& passOne);
+                                 const LinkPassOneResult& passOne,
+                                 std::vector<LinkFieldChange>* changes = nullptr);
 };
 
 LinkPassTwoResult runLinkPassTwo(std::span<const ObjectModule> modules,

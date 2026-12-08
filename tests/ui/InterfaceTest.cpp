@@ -12,11 +12,21 @@
 #include <QRadioButton>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryFile>
 #include <QTest>
 #include <QTextEdit>
 #include <optional>
+
+namespace {
+
+void showMachine(MainWindow& window) {
+    window.findChild<QTabWidget*>("simulatorTabs")->setCurrentIndex(1);
+    window.show();
+}
+
+} // namespace
 
 class InterfaceTest : public QObject {
     Q_OBJECT
@@ -102,7 +112,7 @@ private slots:
         invalid.close();
 
         MainWindow window;
-        window.show();
+        showMachine(window);
         auto* execution = window.findChild<ExecutionPanel*>();
         auto* registers = window.findChild<RegisterPanel*>();
         QVERIFY(execution && registers);
@@ -316,7 +326,7 @@ private slots:
 
     void windowLoadsStepsAndUpdatesPanels() {
         MainWindow window;
-        window.show();
+        showMachine(window);
         auto* panel = window.findChild<ExecutionPanel*>();
         QVERIFY(panel);
         QPushButton *load = nullptr, *step = nullptr;
@@ -347,7 +357,7 @@ private slots:
 
     void windowStoreUpdatesMemoryAndResetClearsVisibleState() {
         MainWindow window;
-        window.show();
+        showMachine(window);
         auto* execution = window.findChild<ExecutionPanel*>();
         auto* registers = window.findChild<RegisterPanel*>();
         auto* memory = window.findChild<MemoryPanel*>();
@@ -388,7 +398,7 @@ private slots:
 
     void windowFaultDisplaysDetailsUntilReset() {
         MainWindow window;
-        window.show();
+        showMachine(window);
         auto* execution = window.findChild<ExecutionPanel*>();
         auto* faults = window.findChild<FaultPanel*>();
         QVERIFY(execution && faults);
@@ -446,7 +456,7 @@ private slots:
 
     void runCanBePausedAndResumedFromWindow() {
         MainWindow window;
-        window.show();
+        showMachine(window);
         auto* panel = window.findChild<ExecutionPanel*>();
         QVERIFY(panel);
         auto button = [panel](const QString& text) -> QPushButton* {
@@ -519,7 +529,7 @@ private slots:
 
     void rejectedReloadPreservesVisibleSession() {
         MainWindow window;
-        window.show();
+        showMachine(window);
         auto* panel = window.findChild<ExecutionPanel*>();
         auto* registers = window.findChild<RegisterPanel*>();
         QVERIFY(panel && registers);
@@ -574,7 +584,7 @@ private slots:
 
     void windowExplainsLoadAddressAndProgramSizeErrors() {
         MainWindow window;
-        window.show();
+        showMachine(window);
         auto* execution = window.findChild<ExecutionPanel*>();
         QVERIFY(execution);
         QPushButton* open = nullptr;
