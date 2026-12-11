@@ -72,15 +72,29 @@ prontos, o endereço de carga e o PC inicial pelo mesmo fluxo usado para `.bin`.
 
 ## Compilar e executar
 
-É necessário ter um compilador com suporte a C++20, CMake 3.21 ou superior
-e Qt 6 com os módulos Core, Widgets e Concurrent. Os testes também usam Qt Test e
-GoogleTest. Se o GoogleTest não estiver instalado, o CMake tenta baixá-lo
-durante a configuração.
+**Requisitos para compilar a interface**
+
+- CMake 3.21 ou superior e um compilador C++20, como o MSVC no Windows.
+- Qt 6 compatível com o compilador, com os módulos Core, Widgets e Concurrent.
+- Para os testes, Qt Test e GoogleTest. O CMake tenta baixar o GoogleTest se necessário.
+
+**Linux**
 
 ```bash
 cmake -S . -B build
 cmake --build build --parallel
 ./build/SICXESimulator
+```
+
+**Windows (PowerShell)**
+
+Com o projeto já compilado em Debug pelo Visual Studio, abra o PowerShell na
+raiz do projeto. Ajuste o caminho da primeira linha para a pasta `bin` do Qt
+usado na compilação e execute:
+
+```powershell
+$env:Path = "C:\Qt\6.11.2\msvc2022_64\bin;$env:Path"
+.\build\Debug\SICXESimulator.exe
 ```
 
 Na aba **Máquina Virtual**, use **Carregar Programa** para abrir um binário,
