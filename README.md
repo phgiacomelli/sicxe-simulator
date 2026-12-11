@@ -73,7 +73,7 @@ prontos, o endereço de carga e o PC inicial pelo mesmo fluxo usado para `.bin`.
 ## Compilar e executar
 
 É necessário ter um compilador com suporte a C++20, CMake 3.21 ou superior
-e Qt 6 com os módulos Core e Widgets. Os testes também usam Qt Test e
+e Qt 6 com os módulos Core, Widgets e Concurrent. Os testes também usam Qt Test e
 GoogleTest. Se o GoogleTest não estiver instalado, o CMake tenta baixá-lo
 durante a configuração.
 
@@ -83,15 +83,39 @@ cmake --build build --parallel
 ./build/SICXESimulator
 ```
 
-Na interface, use **Carregar Programa** para abrir um binário, inserir bytes
-em hexadecimal ou abrir um objeto combinado. Para binário ou texto hexadecimal,
-informe o endereço de carga e o PC inicial em hexadecimal. Use **Executar Passo**
+Na aba **Máquina Virtual**, use **Carregar Programa** para abrir um binário,
+inserir bytes em hexadecimal ou abrir um objeto combinado. Para binário ou texto
+hexadecimal, informe o endereço de carga e o PC inicial em hexadecimal. Use **Executar Passo**
 para avançar uma instrução ou **Executar** para execução contínua.
 **Pausar** interrompe a execução e
 permite carregar outro programa ou reiniciar a máquina.
 
 A VM não possui instrução `HALT` nem para automaticamente ao chegar ao fim
 dos bytes carregados. Em programas com um laço final, use **Pausar**.
+
+## Demonstrar o fluxo completo na interface
+
+Na aba **Fluxo do Programa**, use **Abrir exemplo da demonstração** para selecionar
+os dois fontes incluídos, [`main.asm`](examples/program-flow/main.asm) e
+[`twice.asm`](examples/program-flow/twice.asm). Para usar outros fontes, adicione
+um ou mais arquivos `.asm` e confira a ordem da lista antes de iniciar.
+
+1. Selecione o modo **Relocável**, clique em **Iniciar** e use **Próxima etapa**
+   para acompanhar a expansão de macros e as duas passagens do montador para cada
+   fonte. Abra **Registros objeto** na segunda passagem para ver o `.obj` de cada
+   segmento.
+2. Na primeira passagem do ligador, confira a posição de cada seção e a tabela
+   de símbolos globais. Na segunda, use **Campos corrigidos** e **Objeto combinado**
+   para inspecionar a resolução das referências e o `.obj` resultante.
+3. Informe a carga `100` em hexadecimal e avance para preparar a carga. Abra
+   **Ajustes da carga** para comparar os campos antes e depois da relocação.
+   O PC inicial do exemplo é `000101`.
+4. Clique em **Carregar na VM** e use **Executar Passo** cinco vezes. O registrador
+   `A` e a palavra no endereço `00010E` contêm `00000E` em hexadecimal (14 em decimal).
+
+Selecione uma etapa concluída para rever seus resultados e use **Próximo detalhe**
+para percorrer os detalhes disponíveis. Em modo **Absoluto**, informe a carga antes
+da segunda passagem do ligador. O ligador já entrega a imagem final e o PC para a VM.
 
 ## Montar um programa
 

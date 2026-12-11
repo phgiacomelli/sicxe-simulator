@@ -19,7 +19,10 @@ struct LoadTerms {
 
 RelocatingLoadResult prepareRelocatableLoad(std::string_view records,
                                             std::uint32_t loadAddress,
-                                            std::string_view fileName) {
+                                            std::string_view fileName,
+                                            std::vector<LoadFieldChange>* changes) {
+    if (changes)
+        changes->clear();
     auto parsed = linker::parseObject(records, fileName);
     if (auto* failure = std::get_if<linker::ObjectFailure>(&parsed)) {
         auto& diagnostic = failure->diagnostics.front();
@@ -73,6 +76,7 @@ RelocatingLoadResult prepareRelocatableLoad(std::string_view records,
                                   "Campos de modificacao distintos compartilham bytes."};
         }
         const std::span<std::uint8_t, 3> bytes{image.bytes.data() + offset, 3};
+        const std::array beforeBytes{bytes[0], bytes[1], bytes[2]};
         const auto before = linker::readRelocationField(bytes, width);
         if (width == linker::RelocationWidth::Address) {
             const auto address = linker::relocateAddress(before, terms.coefficient, loadAddress);
@@ -86,6 +90,15 @@ RelocatingLoadResult prepareRelocatableLoad(std::string_view records,
             linker::writeRelocationField(
                 bytes, width, linker::relocateWord(before, terms.coefficient, loadAddress));
         }
+        if (changes)
+            changes->push_back({offset,
+                                loadAddress + offset,
+                                static_cast<std::uint8_t>(width),
+                                terms.coefficient,
+                                before,
+                                linker::readRelocationField(bytes, width),
+                                beforeBytes,
+                                {bytes[0], bytes[1], bytes[2]}});
         previousEnd = offset + bytes.size();
     }
     return image;

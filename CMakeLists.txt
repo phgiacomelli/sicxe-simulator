@@ -163,14 +163,19 @@ add_library(sicxe_macros STATIC
 target_include_directories(sicxe_macros PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(sicxe_macros PRIVATE sicxe_assembler)
 
-add_library(sicxe_macro_assembler_cli STATIC
-    src/macros/MacroAssemblerCli.hpp
-    src/macros/MacroAssemblerCli.cpp
+add_library(sicxe_expanded_source STATIC
     src/macros/ExpandedSourceFile.hpp
     src/macros/ExpandedSourceFile.cpp
 )
+target_include_directories(sicxe_expanded_source PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+add_library(sicxe_macro_assembler_cli STATIC
+    src/macros/MacroAssemblerCli.hpp
+    src/macros/MacroAssemblerCli.cpp
+)
 target_include_directories(sicxe_macro_assembler_cli PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(sicxe_macro_assembler_cli PRIVATE sicxe_macros sicxe_assembler_cli)
+target_link_libraries(sicxe_macro_assembler_cli PRIVATE sicxe_macros sicxe_assembler_cli
+    sicxe_expanded_source)
 add_executable(SICXEMacroAssembler src/macros/main.cpp)
 target_link_libraries(SICXEMacroAssembler PRIVATE sicxe_macro_assembler_cli)
 
@@ -202,8 +207,14 @@ target_link_libraries(SICXEObjectAssembler PRIVATE sicxe_assembler sicxe_linker_
 add_executable(SICXELinker src/cli/LinkerMain.cpp)
 target_link_libraries(SICXELinker PRIVATE sicxe_linker sicxe_linker_cli_io)
 
+add_library(sicxe_program_flow STATIC
+    src/application/ProgramFlowSession.cpp
+    src/application/ProgramFlowSession.hpp
+)
+target_link_libraries(sicxe_program_flow PUBLIC sicxe_assembler sicxe_macros sicxe_loader)
+
 if(SICXE_BUILD_QT)
-    find_package(Qt6 REQUIRED COMPONENTS Core Widgets)
+    find_package(Qt6 REQUIRED COMPONENTS Core Widgets Concurrent)
     qt_standard_project_setup()
     add_library(sicxe_application
         src/application/MachineController.cpp
@@ -226,8 +237,15 @@ if(SICXE_BUILD_QT)
         src/ui/InputFaultText.hpp
         src/ui/ProgramLoadDialog.cpp
         src/ui/ProgramLoadDialog.hpp
+        src/ui/ProgramFlowPanel.cpp
+        src/ui/ProgramFlowPanel.hpp
+        src/ui/FlowInspection.cpp
+        src/ui/FlowInspection.hpp
+        src/ui/ProgramFlowExamples.qrc
     )
-    target_link_libraries(sicxe_ui PUBLIC sicxe_application Qt6::Widgets)
+    set_target_properties(sicxe_ui PROPERTIES AUTORCC ON)
+    target_link_libraries(sicxe_ui PUBLIC sicxe_application sicxe_program_flow Qt6::Widgets
+        PRIVATE Qt6::Concurrent sicxe_expanded_source)
 
     qt_add_executable(SICXESimulator src/main.cpp)
     target_link_libraries(SICXESimulator PRIVATE sicxe_ui)
@@ -301,6 +319,13 @@ if(BUILD_TESTING)
     set_target_properties(LoaderTests PROPERTIES AUTOMOC OFF AUTOUIC OFF)
     target_link_libraries(LoaderTests PRIVATE sicxe_loader GTest::gtest_main)
     gtest_discover_tests(LoaderTests NO_PRETTY_VALUES)
+
+    add_executable(ProgramFlowTests tests/application/ProgramFlowSessionTest.cpp)
+    set_target_properties(ProgramFlowTests PROPERTIES AUTOMOC OFF AUTOUIC OFF)
+    target_link_libraries(ProgramFlowTests PRIVATE sicxe_program_flow SICXECore GTest::gtest_main)
+    target_compile_definitions(ProgramFlowTests PRIVATE
+        PROGRAM_FLOW_EXAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/examples/program-flow")
+    gtest_discover_tests(ProgramFlowTests NO_PRETTY_VALUES)
 
     add_executable(LoaderAcceptance tests/loader/LoaderAcceptance.cpp)
     set_target_properties(LoaderAcceptance PROPERTIES AUTOMOC OFF AUTOUIC OFF)
@@ -401,6 +426,11 @@ if(BUILD_TESTING)
         target_link_libraries(InterfaceTests PRIVATE sicxe_ui Qt6::Test)
         add_test(NAME InterfaceTests COMMAND InterfaceTests)
         set_tests_properties(InterfaceTests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+        add_executable(ProgramFlowInterfaceTests tests/ui/ProgramFlowInterfaceTest.cpp)
+        target_link_libraries(ProgramFlowInterfaceTests PRIVATE sicxe_ui Qt6::Test)
+        add_test(NAME ProgramFlowInterfaceTests COMMAND ProgramFlowInterfaceTests)
+        set_tests_properties(ProgramFlowInterfaceTests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
         add_executable(ProgramAcceptanceTests tests/acceptance/ProgramAcceptanceTest.cpp)
         target_link_libraries(ProgramAcceptanceTests PRIVATE sicxe_application Qt6::Test)

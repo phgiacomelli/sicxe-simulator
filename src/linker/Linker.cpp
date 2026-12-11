@@ -68,6 +68,14 @@ LinkResult link(std::span<const ObjectModule> modules, LinkMode mode) {
         return layout.failure();
     }
     const auto linked = LinkPassTwo::run(modules, layout);
+    return finalizeLink(layout, linked, mode);
+}
+
+LinkResult
+finalizeLink(const LinkPassOneResult& layout, const LinkPassTwoResult& linked, LinkMode mode) {
+    if (!layout.succeeded()) {
+        return layout.failure();
+    }
     if (!linked.succeeded()) {
         return linked.failure();
     }

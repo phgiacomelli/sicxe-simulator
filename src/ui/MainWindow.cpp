@@ -4,11 +4,14 @@
 #include "FaultPanel.hpp"
 #include "InputFaultText.hpp"
 #include "MemoryPanel.hpp"
+#include "ProgramFlowPanel.hpp"
 #include "ProgramLoadDialog.hpp"
 #include "RegisterPanel.hpp"
 
 #include <QDockWidget>
 #include <QMessageBox>
+#include <QTabWidget>
+#include <utility>
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setWindowTitle("SIC/XE Simulator");
@@ -18,29 +21,46 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 }
 
 void MainWindow::setupUi() {
-    executionPanel_ = new ExecutionPanel(this);
-    registerPanel_ = new RegisterPanel(this);
-    memoryPanel_ = new MemoryPanel(this);
-    faultPanel_ = new FaultPanel(this);
+    tabs_ = new QTabWidget(this);
+    tabs_->setObjectName("simulatorTabs");
+    flowPanel_ = new ProgramFlowPanel(tabs_);
+    auto* vmTab = new QMainWindow(tabs_);
+    vmTab->setWindowFlags(Qt::Widget);
+    tabs_->addTab(flowPanel_, "Fluxo do Programa");
+    tabs_->addTab(vmTab, "Máquina Virtual");
+    setCentralWidget(tabs_);
 
-    setCentralWidget(memoryPanel_);
+    executionPanel_ = new ExecutionPanel(vmTab);
+    registerPanel_ = new RegisterPanel(vmTab);
+    memoryPanel_ = new MemoryPanel(vmTab);
+    faultPanel_ = new FaultPanel(vmTab);
 
-    auto* execDock = new QDockWidget("Controle de Execucao", this);
+    vmTab->setCentralWidget(memoryPanel_);
+
+    auto* execDock = new QDockWidget("Controle de Execucao", vmTab);
     execDock->setWidget(executionPanel_);
     execDock->setAllowedAreas(Qt::TopDockWidgetArea | Qt::BottomDockWidgetArea);
-    addDockWidget(Qt::TopDockWidgetArea, execDock);
+    vmTab->addDockWidget(Qt::TopDockWidgetArea, execDock);
 
-    auto* regDock = new QDockWidget("Registradores", this);
+    auto* regDock = new QDockWidget("Registradores", vmTab);
     regDock->setWidget(registerPanel_);
     regDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
-    addDockWidget(Qt::RightDockWidgetArea, regDock);
+    vmTab->addDockWidget(Qt::RightDockWidgetArea, regDock);
 
-    auto* faultDock = new QDockWidget("Diagnostico e Falhas", this);
+    auto* faultDock = new QDockWidget("Diagnostico e Falhas", vmTab);
     faultDock->setWidget(faultPanel_);
     faultDock->setAllowedAreas(Qt::BottomDockWidgetArea);
-    addDockWidget(Qt::BottomDockWidgetArea, faultDock);
+    vmTab->addDockWidget(Qt::BottomDockWidgetArea, faultDock);
+
+    connect(flowPanel_, &ProgramFlowPanel::loadRequested, this, [this](ProgramInput program) {
+        flowLoadPending_ = true;
+        tabs_->setTabEnabled(1, false);
+        controller_->loadProgram(std::move(program));
+    });
 
     connect(executionPanel_, &ExecutionPanel::loadRequested, this, [this] {
+        if (flowLoadPending_)
+            return;
         auto* dialog = new ProgramLoadDialog(this);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->setWindowModality(Qt::ApplicationModal);
@@ -109,6 +129,13 @@ void MainWindow::setupUi() {
         updateExecutionState();
     });
     connect(controller_, &MachineController::loadFinished, this, [this](const LoadResult& result) {
+        if (flowLoadPending_) {
+            flowLoadPending_ = false;
+            flowPanel_->handleLoadResult(result);
+            tabs_->setTabEnabled(1, true);
+            if (std::holds_alternative<LoadSuccess>(result))
+                tabs_->setCurrentIndex(1);
+        }
         if (std::holds_alternative<LoadSuccess>(result)) {
             loaded_ = true;
             faulted_ = false;

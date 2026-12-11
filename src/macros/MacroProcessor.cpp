@@ -20,6 +20,9 @@ constexpr std::size_t maxGeneratedLines = 100000;
 
 class Engine {
 public:
+    explicit Engine(std::vector<MacroEvent>* events) : events_(events) {
+    }
+
     MacroResult run(std::string_view text) {
         const auto source = SourceScanner::scan(text);
         if (auto error = process(source.lines, {}, 0, {}))
@@ -28,6 +31,7 @@ public:
     }
 
 private:
+    std::vector<MacroEvent>* events_;
     MacroTable table_;
     // Templates belong to immutable definition versions, including captured bindings.
     std::unordered_map<MacroTable::Definition, std::shared_ptr<const MacroTemplate>> templates_;
@@ -84,6 +88,12 @@ private:
                     index = definition.nextLine;
                 }
                 const auto name = definition.definition.name().text;
+                if (events_)
+                    events_->push_back({MacroEventKind::Definition,
+                                        name,
+                                        definition.definition.name().position,
+                                        calls,
+                                        {}});
                 const auto previous = table_.find(name);
                 table_.define(std::move(definition.definition));
                 // Running calls retain their own version/template. Historical
@@ -136,6 +146,16 @@ private:
             if (auto* error = std::get_if<MacroDiagnostic>(&boundResult))
                 return contextual(*error);
             auto bound = std::move(std::get<BoundMacroArguments>(boundResult));
+            if (events_) {
+                MacroEvent event{MacroEventKind::BindArguments,
+                                 prototype.macroName.text,
+                                 prepared.line.operation->position,
+                                 chain,
+                                 {}};
+                for (const auto& argument : bound.arguments)
+                    event.arguments.emplace_back(argument.formal.name.text, argument.value);
+                events_->push_back(std::move(event));
+            }
             for (auto& argument : bound.arguments) {
                 if (!argument.position)
                     continue;
@@ -184,8 +204,10 @@ private:
 
 } // namespace
 
-MacroResult expand(std::string_view sourceText) {
-    return Engine{}.run(sourceText);
+MacroResult expand(std::string_view sourceText, std::vector<MacroEvent>* events) {
+    if (events)
+        events->clear();
+    return Engine{events}.run(sourceText);
 }
 
 } // namespace macro

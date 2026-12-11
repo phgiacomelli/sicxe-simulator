@@ -7,6 +7,8 @@ class ExecutionPanel;
 class RegisterPanel;
 class MemoryPanel;
 class FaultPanel;
+class ProgramFlowPanel;
+class QTabWidget;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -19,6 +21,9 @@ private:
     RegisterPanel* registerPanel_;
     MemoryPanel* memoryPanel_;
     FaultPanel* faultPanel_;
+    ProgramFlowPanel* flowPanel_;
+    QTabWidget* tabs_;
+    bool flowLoadPending_ = false;
     bool loaded_ = false;
     bool running_ = false;
     bool faulted_ = false;

@@ -21,7 +21,10 @@ makeDiagnostic(ObjectDiagnosticCode code, const ObjectPosition& position, std::s
 } // namespace
 
 LinkPassTwoResult LinkPassTwo::run(std::span<const ObjectModule> modules,
-                                   const LinkPassOneResult& passOne) {
+                                   const LinkPassOneResult& passOne,
+                                   std::vector<LinkFieldChange>* changes) {
+    if (changes)
+        changes->clear();
     LinkPassTwoResult result;
     if (!passOne.succeeded()) {
         result.diagnostics = passOne.diagnostics;
@@ -104,6 +107,7 @@ LinkPassTwoResult LinkPassTwo::run(std::span<const ObjectModule> modules,
             const auto [offset, width] = key;
             std::int64_t knownContribution = 0;
             std::int64_t coefficient = 0;
+            std::vector<LinkFieldTerm> terms;
             bool valid = true;
             for (const auto* record : records) {
                 const auto symbol = passOne.symbolTable.find(record->symbol);
@@ -118,6 +122,8 @@ LinkPassTwoResult LinkPassTwo::run(std::span<const ObjectModule> modules,
                 const std::int64_t sign = record->sign == ModificationSign::Add ? 1 : -1;
                 knownContribution += sign * static_cast<std::int64_t>(symbol->globalOffset);
                 coefficient += sign;
+                if (changes)
+                    terms.push_back({record->symbol, symbol->globalOffset, record->sign});
             }
             if (!valid)
                 continue;
@@ -130,7 +136,18 @@ LinkPassTwoResult LinkPassTwo::run(std::span<const ObjectModule> modules,
             const auto addend = static_cast<std::int64_t>(readRelocationField(field, fieldWidth));
             const auto valueBeforeLoad = addend + knownContribution;
             const auto patched = static_cast<std::uint32_t>(valueBeforeLoad) & mask;
+            const auto beforeBytes = field;
             writeRelocationField(field, fieldWidth, patched);
+            if (changes)
+                changes->push_back({moduleIndex,
+                                    offset - section.baseOffset,
+                                    offset,
+                                    width,
+                                    beforeBytes,
+                                    field,
+                                    valueBeforeLoad,
+                                    coefficient,
+                                    std::move(terms)});
             for (std::size_t index = 0; index < field.size(); ++index) {
                 intermediate.text[offset + index] = field[index];
             }
